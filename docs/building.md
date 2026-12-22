@@ -76,8 +76,8 @@ module then appears to be half applied:
 
 Installing the package also regenerates `/boot/initramfs`, which is worth picking
 up, but `boot-deploy` writes its own `/boot/boot.img` with a `quiet splash
-plymouth...` command line. Keep `plymouth.enable=0 msm.vram=192m
-msm.allow_vram_carveout=1` and build the image yourself.
+plymouth...` command line. Build the image yourself with `tools/mkbootimg.py`, which holds the
+command line this port needs (`msm.vram=256m cma=320M` and the rest).
 
 ## Afterwards
 
@@ -115,7 +115,7 @@ this phone's config and colour profile:
 Snapshot saves to the XDG pictures folder and refuses to take a photo without one, hence
 `xdg-user-dirs`. Reboot after upgrading libcamera, so WirePlumber loads the new one.
 
-Audio is parked (no sound yet, see `notes.md`), so the codec driver stays off at boot;
+Audio has no sound yet (see `next-steps.md`), so the codec driver stays off at boot;
 loaded, it only adds a sound card that stays silent:
 
     sudo install -m 644 userspace/amami-audio-off.conf /etc/modprobe.d/

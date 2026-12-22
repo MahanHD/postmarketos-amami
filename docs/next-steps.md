@@ -21,8 +21,8 @@ in Megapixels needs nearly all of 192 MB. `devcore-collect` (`tools/`) runs from
 and saves any GPU hang dump; none but deliberately injected ones since the fixes.
 
 Working: display, touch, GPU (GTK4's GL renderer included), WiFi, Bluetooth, charging
-with stock's temperature derating (`0119`) and battery reporting, all sensors (on most boots, item 1), the notification LED, CPU frequency scaling to
-1497.6 MHz and GPU frequency scaling with thermal limits, CPU hotplug, suspend
+with stock's temperature derating (`0119`) and battery reporting, all sensors, the
+notification LED, CPU frequency scaling to 1497.6 MHz and GPU frequency scaling with thermal limits, CPU hotplug, suspend
 (s2idle), and the rear camera in GNOME Snapshot and Megapixels with correct colour.
 
 Not working: audio (no sound; the codec stays off at boot, `userspace/amami-audio-off.conf`)
@@ -73,12 +73,16 @@ An ADSP restart with the codec loaded now survives (r252, `0128`-`0131`): it use
 or deadlock, because the restart re-registers the SLIMbus controller.
 `0128`-`0131` were reviewed and revised on 2026-10-25 (r253, `review.md` pass 6).
 
-Next: the state byte is the one thing that differs at the moment it goes wrong, and
-nothing documents it. Find what writes or reports it: downstream's
-`wcd9xxx-slimslave.c` and `slim-msm-ngd.c` for any per-port step between connect and
-activate that this port does not do, and the ADSP-side channel state if it can be read.
-Then the loudspeaker widgets (RX7, SPK DRV), so the first data that flows can be heard
-with `tools/mic-level.py`.
+The state byte led nowhere by reading: `0x80 + p` is `SLIM_PGD_PORT_INT_STATUS(p)` in
+mainline's wcd9335 and wcd934x headers, downstream never reads it (its handler decodes
+the source bytes at `0x60 + p`), and the golden dumps hold `0x20` there idle and playing
+alike. Every step of downstream's `wcd9xxx_cfg_slim_sch_rx()` is one this port takes too.
+
+Next, before the LineageOS boot: write the capture script, so that one short session is
+enough. It should turn on SLIMbus and wcd9xxx debug logging, poll the interface device
+(`0x30-0x3b`, `0x60-0x7f`, `0x80-0x9f`) from just before a stream starts, and save the
+messages and mixer state. After that the loudspeaker widgets (RX7, SPK DRV), so the
+first data that flows can be heard with `tools/mic-level.py`.
 
 Where it is written down: `worklog.md`, "Phase 3: audio" (the latest state and this
 lead at "Where that leaves it", then the two leads closed on 2026-10-01); `notes.md`,
