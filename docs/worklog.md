@@ -4349,6 +4349,40 @@ low); its comment is corrected.
 On a boot where the ADSP never faulted, audio is unchanged: `034=03`, `080/081=42`.
 So the boot-time fault was never part of the audio problem.
 
+### The LineageOS capture, 2026-12-23: downstream starts the DSP port last
+
+`tools/lineage-audio-capture.sh` ran on LineageOS 18.1 (3.4.113) booted from its patched
+image: speaker, headphones and microphone, each with all messages and again with the
+interface device polled, plus one speaker run with `q6afe.c`, `msm-dai-q6-v2.c` and
+`soc-pcm.c` debug on. The tone was heard from the speaker, and the microphone recordings
+hold sound (peak -18.5 dB). The raw capture stays out of the repo.
+
+Order of a speaker start, from the `dpcm: prepare BE` line of the DSP run:
+
+    prepare BE                              0
+    codec power-up, last step SPK PA       +6.8 ms
+    CONNECT_SINK ports 16, 17              +8.2 ms
+    DEF_ACT_CHAN, RECONFIG_NOW             +9.2 to 10.8 ms
+    afe_port_start (0x100e5 sent)         +21.6 ms, acknowledged +28.3 ms
+    trigger BE                            +30.2 ms
+
+So the codec's ports are connected and the channels active about 11 ms *before* the DSP
+is told to start. Here it is the other way round: `q6afe_dai_prepare()` sends the port
+start, and only then does the DAPM stream event run `wcd9320_codec_enable_slimrx`, which
+activates the channels. `debug/9024` re-activated the channel later in a stream, with
+the DSP already running, so it never tested this order. **Not tested yet; it is a lead,
+not a cause.**
+
+Second difference: `msm8974.c` has `msm_afe_set_config()`, which hands the DSP the codec's
+register and SLIMbus slave config. Mainline's `q6afe.c` defines
+`AFE_PARAM_ID_CDC_SLIMBUS_SLAVE_CFG` (0x10235) and never sends it. The capture does not
+show the call itself (no q6afe debug at boot).
+
+The port state bytes: `0x80/0x81` stay `0x20` through speaker and headphone playback, with
+no overflow (`0x34`, `0x60`, `0x61` all 0). In the microphone run they went `20 -> 30` as a
+playback stream opened alongside, then `00`, and TX port 6's `0x96` went `00 -> 21`. A
+sweep takes about 0.15 s, so shorter states are not seen.
+
 ## Parked patches
 
 Moved to `patches/parked/README.md` in the 2026-10-16 cleanup, which also deleted

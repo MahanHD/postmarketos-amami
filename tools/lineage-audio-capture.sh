@@ -32,7 +32,7 @@ die() { echo "FAILED: $*" >&2; exit 1; }
 
 poll() {
 	n=0
-	while :; do
+	while [ -e $W/polling ]; do
 		for r in $(cat $W/poll-regs); do
 			peek $r
 			eval "old=\$r$r"
@@ -57,6 +57,10 @@ debug() {   # +p or -p for the message log; the codec's own is always on
 ipc_logs() {   # reading empties them
 	for f in $D/ipc_logging/*slim*/log; do echo "== $f"; timeout 5 cat $f; done
 }
+
+# The poller ends by itself: on the phone, killing it sometimes took this shell down too.
+start_poll() { : > $W/polling; poll & pid=$!; }
+stop_poll() { rm -f $W/polling; wait $pid; pid=; }
 
 running() { grep -q RUNNING $ASOUND/pcm*$1/sub*/status; }
 wait_closed() {   # goes on after a minute: a stream the HAL never closes must not end the session
@@ -118,8 +122,8 @@ device_run() {
 	if [ $mode = messages ]; then debug +p; else debug -p; fi
 	ipc_logs > /dev/null 2>&1
 	mark "begin $path $mode $$"   # the pid keeps a repeated run apart from the first
-	[ $mode = poll ] && { poll & pid=$!; }
-	trap '[ -n "$pid" ] && kill $pid' EXIT
+	trap 'rm -f $W/polling; am force-stop $PLAYER' EXIT
+	[ $mode = poll ] && start_poll
 	sleep 2
 	mark start
 	if [ $path = mic ]; then
@@ -138,18 +142,18 @@ device_run() {
 	sleep 4
 	if [ $mode = poll ]; then
 		# peek is one shared byte, so the poller must not run during the full dump
-		kill $pid; wait $pid 2>/dev/null; pid=
+		stop_poll
 		mark snapshot
 		snapshot $o 2> $o/errors.txt
 		running $dir || echo "WARNING: the stream ended before the snapshot did"
-		poll & pid=$!
+		start_poll
 		sleep 2
 	fi
 	mark stop
 	if [ $path = mic ]; then echo ">>> Stop the recording now."; else am force-stop $PLAYER; fi
 	wait_closed
 	sleep 3
-	[ -n "$pid" ] && { kill $pid; wait $pid 2>/dev/null; pid=; }
+	[ -n "$pid" ] && stop_poll
 	mark end
 	dmesg | sed -n "/AMAMI begin $path $mode $$\$/,\$p" > $o/dmesg.txt
 	ipc_logs > $o/ipc.txt 2>&1

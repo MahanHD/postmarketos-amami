@@ -78,14 +78,18 @@ mainline's wcd9335 and wcd934x headers, downstream never reads it (its handler d
 the source bytes at `0x60 + p`), and the golden dumps hold `0x20` there idle and playing
 alike. Every step of downstream's `wcd9xxx_cfg_slim_sch_rx()` is one this port takes too.
 
-The capture script for the LineageOS boot is written: `tools/lineage-audio-capture.sh`
-(`tools/README.md`), tested only against a simulated phone. LineageOS has to be booted
-from the image its `bootimg` command makes, which logs the codec's bring-up from
-power-on. It records speaker, headphones and microphone, each once with every SLIMbus
-message and codec write in order, and once with the interface device (`0x30-0x3b`,
-`0x60-0x9f`) polled from before the stream starts. Next is that session, then comparing
-its message and write order with ours. After that the loudspeaker widgets (RX7, SPK DRV), so the
-first data that flows can be heard with `tools/mic-level.py`.
+The LineageOS capture is done (2026-12-23, worklog "The LineageOS capture"). Two
+differences from this port, neither tested yet:
+
+1. Downstream connects the ports and activates the channels first and starts the DSP's
+   AFE port about 11 ms later. Here `q6afe_dai_prepare()` starts the AFE port before
+   DAPM activates the channels.
+2. Downstream has code to send the DSP the codec's SLIMbus slave config
+   (`AFE_PARAM_ID_CDC_SLIMBUS_SLAVE_CFG`); mainline only defines it.
+
+Next: try the order first, then the slave config, one change per build. After that the
+loudspeaker widgets (RX7, SPK DRV), so the first data that flows can be heard with
+`tools/mic-level.py`.
 
 Where it is written down: `worklog.md`, "Phase 3: audio" (the latest state and this
 lead at "Where that leaves it", then the two leads closed on 2026-10-01); `notes.md`,
