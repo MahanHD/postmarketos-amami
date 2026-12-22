@@ -1,0 +1,72 @@
+From: MahanHD <117802081+MahanHD@users.noreply.github.com>
+Subject: [PATCH] debug: wcd9320: activate the RX channel after the RX chain
+
+The LineageOS capture (2026-12-23) has downstream power the interpolators,
+Class-H and DACs first and activate the SLIMbus channels last. Here DAPM
+raises the AIF widget's POST_PMU before any of that, and the ports overflow
+in between. With the module parameter late_slimrx set, a post widget
+activates the channels once everything else is powered. Off by default.
+
+---
+--- a/sound/soc/codecs/wcd9320.c	2026-12-23 01:42:44.700763232 +0400
++++ b/sound/soc/codecs/wcd9320.c	2026-12-23 01:42:44.763763226 +0400
+@@ -941,6 +941,34 @@
+ 	slim_stream_unprepare(dai->sruntime);
+ }
+ 
++/*
++ * debug 9027: downstream activates the RX channel after the whole RX chain is
++ * powered. DAPM powers AIF widgets before muxes, DACs and mixers, so with
++ * late_slimrx set the activation is left to a post widget, which runs last.
++ */
++static bool late_slimrx;
++module_param(late_slimrx, bool, 0644);
++static struct wcd_slim_codec_dai_data *late_dai;
++
++static int wcd9320_late_slimrx(struct snd_soc_dapm_widget *w,
++			       struct snd_kcontrol *kcontrol, int event)
++{
++	struct snd_soc_component *component = snd_soc_dapm_to_component(w->dapm);
++	struct wcd9320_priv *wcd = dev_get_drvdata(component->dev);
++	struct wcd_slim_codec_dai_data *dai = late_dai;
++	int ret;
++
++	if (event != SND_SOC_DAPM_POST_PMU || !dai)
++		return 0;
++
++	late_dai = NULL;
++	ret = wcd_slim_stream_prepare(wcd, dai);
++	if (!ret)
++		ret = wcd_slim_stream_enable(wcd->slim_data, dai);
++	dev_info(component->dev, "late slimrx: channel activated: %d\n", ret);
++	return ret;
++}
++
+ static int wcd9320_codec_enable_slimrx(struct snd_soc_dapm_widget *w,
+ 				     struct snd_kcontrol *kcontrol,
+ 				     int event)
+@@ -978,11 +1006,16 @@
+ 		 * connected here too, not in hw_params: POST_PMD disconnects
+ 		 * them, and a restart need not run hw_params again.
+ 		 */
++		if (late_slimrx) {
++			late_dai = dai;
++			break;
++		}
+ 		ret = wcd_slim_stream_prepare(wcd, dai);
+ 		if (!ret)
+ 			ret = wcd_slim_stream_enable(wcd->slim_data, dai);
+ 		break;
+ 	case SND_SOC_DAPM_POST_PMD:
++		late_dai = NULL;
+ 		wcd_slim_stream_close(dai);
+ 		break;
+ 	}
+@@ -2452,6 +2485,7 @@
+ 			       AIF1_CAP, 0, wcd9320_codec_enable_slimtx,
+ 			       SND_SOC_DAPM_POST_PMU | SND_SOC_DAPM_POST_PMD),
+ 
++	SND_SOC_DAPM_POST("SLIM RX LATE", wcd9320_late_slimrx),
+ 	SND_SOC_DAPM_AIF_IN_E("AIF1 PB", "AIF1 Playback", 0, SND_SOC_NOPM,
+ 				AIF1_PB, 0, wcd9320_codec_enable_slimrx,
+ 				SND_SOC_DAPM_POST_PMU | SND_SOC_DAPM_POST_PMD),

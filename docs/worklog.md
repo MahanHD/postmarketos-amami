@@ -4409,9 +4409,32 @@ channel. The overflow comes with activating the channel, between the codec and t
 bus. The later "value 5" lines are the latched status firing as the port interrupt is
 enabled again, before that stream's channel exists.
 
-Headphones start in the same order in both drivers (interpolators, DACs, slimrx, then the
-PAs), so nothing else in the DAPM order differs there. The slave config (0x10235) is still
-untested.
+The slave config (0x10235) is still untested.
+
+### The power-on comparison, and activation last: not the cause, 2026-12-23
+
+Every codec write and bus message from the codec's power-on, ours (regmap and
+`qcom_slim_ngd_xfer_msg` traces on r259) against the capture's boot log and its headphone
+start. The channel messages carry the same payloads. The writes that differ at bring-up are
+the headset detection, microphone, speaker and interrupt parts.
+
+The order differed: downstream powers the interpolators, Class-H and DACs first (from
+-27 ms) and connects and activates the channels last, before the PAs. Here DAPM powers
+AIF widgets ahead of muxes and DACs, so the channels were active 8 to 60 ms before the
+RX chain was. `debug/9027` (r260) adds `late_slimrx`, which activates from a DAPM post
+widget once everything, PAs included, is up. Fresh boot, `late_slimrx=1`, first playback:
+
+    52.829  wcd_slim_stream_enable, RX chain and PAs already on
+    52.834  overflow on RX port 0, then port 1 (value 1)
+    52.859  the DSP port's first start of this boot
+
+`034=03`, `080/081=42` with the switch on and off, four playbacks. So the RX chain is not
+what fails to drain the port: the overflow follows activation by a few ms with
+the chain running and with no DSP port started. Ruled out with it: the start order of the codec, of the DSP, and both together.
+
+What still differs: before the first activation our `080/081` read `00`, downstream's
+idle value in the capture is `20` (first read after streams had already run); and the slave
+config 0x10235 is not sent.
 
 ## Parked patches
 
