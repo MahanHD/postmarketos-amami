@@ -256,6 +256,15 @@ first and continued at the end: they open the card the moment it appears. A stat
 after a stop is a latch, not proof of a live overflow (the handler disables the port's
 interrupt on overflow). `sudo sh ~/audio-playback-trace.sh`.
 
+`lineage-audio-capture.sh` records how downstream starts a stream, from the laptop over
+adb, with LineageOS 18.1 on the phone. `bootimg IN OUT` adds the debug options to
+LineageOS's `boot.img` (its kernel has dynamic debug but no kprobes); `run [OUTDIR]` is
+the session: speaker, headphones and microphone, each recorded once with all SLIMbus
+messages and once with the interface device polled, because polling is itself bus
+traffic. It checks first that known registers read back right and that messages really
+are logged, and says so when a run recorded nothing. Serial number and IMEI are masked
+in the boot log; read the rest before publishing any of it.
+
 `cpu-load-check.sh [minutes]` loads every Krait core with a pinned worker that hashes the
 same data again and again and compares each sum with a reference; a wrong sum is what an
 undervolted core gives. Every 10 s it logs each core's clock and the CPU temperatures to

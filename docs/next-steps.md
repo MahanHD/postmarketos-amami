@@ -78,10 +78,13 @@ mainline's wcd9335 and wcd934x headers, downstream never reads it (its handler d
 the source bytes at `0x60 + p`), and the golden dumps hold `0x20` there idle and playing
 alike. Every step of downstream's `wcd9xxx_cfg_slim_sch_rx()` is one this port takes too.
 
-Next, before the LineageOS boot: write the capture script, so that one short session is
-enough. It should turn on SLIMbus and wcd9xxx debug logging, poll the interface device
-(`0x30-0x3b`, `0x60-0x7f`, `0x80-0x9f`) from just before a stream starts, and save the
-messages and mixer state. After that the loudspeaker widgets (RX7, SPK DRV), so the
+The capture script for the LineageOS boot is written: `tools/lineage-audio-capture.sh`
+(`tools/README.md`), tested only against a simulated phone. LineageOS has to be booted
+from the image its `bootimg` command makes, which logs the codec's bring-up from
+power-on. It records speaker, headphones and microphone, each once with every SLIMbus
+message and codec write in order, and once with the interface device (`0x30-0x3b`,
+`0x60-0x9f`) polled from before the stream starts. Next is that session, then comparing
+its message and write order with ours. After that the loudspeaker widgets (RX7, SPK DRV), so the
 first data that flows can be heard with `tools/mic-level.py`.
 
 Where it is written down: `worklog.md`, "Phase 3: audio" (the latest state and this
