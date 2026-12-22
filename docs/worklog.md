@@ -4383,6 +4383,36 @@ no overflow (`0x34`, `0x60`, `0x61` all 0). In the microphone run they went `20 
 playback stream opened alongside, then `00`, and TX port 6's `0x96` went `00 -> 21`. A
 sweep takes about 0.15 s, so shorter states are not seen.
 
+### The start order, tested: not the cause, but the overflow needs no DSP, 2026-12-23
+
+r259 is r258 plus `debug/9026`: `q6afe-dai` sets the SLIMbus port up in `prepare` and
+starts it from `mute_stream`, the first sleepable callback after DAPM, which is
+downstream's order. `tools/audio-playback-trace.sh` on a fresh boot, r258 as the control
+the same night:
+
+| | r258 | r259 |
+|---|---|---|
+| `034` during both playbacks | 03 | 03 |
+| slim close timeout | yes | yes |
+
+The first playback of the r259 boot, in kernel log time:
+
+    53.137  wcd_slim_stream_enable (channels activated)
+    53.163  overflow on RX port 0, then port 1 (value 1)
+    53.251  "AFE port 2 started after DAPM: 0", the DSP's first start of this boot
+
+So the ports overflow before the DSP has started sending. Downstream sits in the same
+state, channel active and AFE port not started, for about 11 ms and reports nothing.
+This corrects the older reading that the DSP delivers and the codec does not consume:
+the earlier control (an enabled port with nothing feeding it stays clean) had no active
+channel. The overflow comes with activating the channel, between the codec and the
+bus. The later "value 5" lines are the latched status firing as the port interrupt is
+enabled again, before that stream's channel exists.
+
+Headphones start in the same order in both drivers (interpolators, DACs, slimrx, then the
+PAs), so nothing else in the DAPM order differs there. The slave config (0x10235) is still
+untested.
+
 ## Parked patches
 
 Moved to `patches/parked/README.md` in the 2026-10-16 cleanup, which also deleted

@@ -1,0 +1,62 @@
+From: MahanHD <mahanheidari2003@gmail.com>
+Subject: [PATCH] debug: q6afe-dai: start the SLIMbus port after DAPM
+
+Downstream starts the AFE port about 11 ms after the codec has connected its
+SLIMbus ports and activated the channels (LineageOS capture, 2026-12-23).
+q6afe_dai_prepare() starts it before DAPM runs, so before the activation.
+Tests whether that order causes the RX port overflow.
+
+---
+--- a/sound/soc/qcom/qdsp6/q6afe-dai.c	2026-12-23 01:14:17.914825782 +0400
++++ b/sound/soc/qcom/qdsp6/q6afe-dai.c	2026-12-23 01:14:17.927825719 +0400
+@@ -445,6 +445,40 @@
+ 	return 0;
+ }
+ 
++/*
++ * Downstream starts a SLIMbus AFE port only after the codec has connected its
++ * ports and activated the channels, about 11 ms later. The codec does that from
++ * DAPM, which runs after the DAIs' prepare; unmute is the first callback after
++ * DAPM that may sleep. So prepare only stops a running port and sets it up.
++ */
++static int q6slim_prepare(struct snd_pcm_substream *substream,
++			  struct snd_soc_dai *dai)
++{
++	struct q6afe_dai_data *dai_data = dev_get_drvdata(dai->dev);
++
++	q6afe_dai_shutdown(substream, dai);
++	q6afe_slim_port_prepare(dai_data->port[dai->id],
++				&dai_data->port_config[dai->id].slim);
++	return 0;
++}
++
++static int q6slim_mute_stream(struct snd_soc_dai *dai, int mute, int stream)
++{
++	struct q6afe_dai_data *dai_data = dev_get_drvdata(dai->dev);
++	int rc;
++
++	if (mute || dai_data->is_port_started[dai->id])
++		return 0;
++
++	rc = q6afe_port_start(dai_data->port[dai->id]);
++	dev_info(dai->dev, "AFE port %x started after DAPM: %d\n", dai->id, rc);
++	if (rc < 0)
++		return rc;
++	dai_data->is_port_started[dai->id] = true;
++
++	return 0;
++}
++
+ static int q6slim_set_channel_map(struct snd_soc_dai *dai,
+ 				  unsigned int tx_num,
+ 				  const unsigned int *tx_slot,
+@@ -727,7 +761,8 @@
+ static const struct snd_soc_dai_ops q6slim_ops = {
+ 	.probe			= msm_dai_q6_dai_probe,
+ 	.remove			= msm_dai_q6_dai_remove,
+-	.prepare		= q6afe_dai_prepare,
++	.prepare		= q6slim_prepare,
++	.mute_stream		= q6slim_mute_stream,
+ 	.hw_params		= q6slim_hw_params,
+ 	.shutdown		= q6afe_dai_shutdown,
+ 	.set_channel_map	= q6slim_set_channel_map,
