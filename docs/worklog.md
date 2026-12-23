@@ -4523,6 +4523,37 @@ the port state, not proof of sound.**
 What prompted the retest: Jonathan Marek's 2019 Nexus 5 work, a WCD9320 driver on
 mainline (`github.com/flto/linux`, `0af04bc3a5ab`, "WIP/HACKS"), which muxes the same pin to `func1`.
 
+### r263: both fixes in code, no overflow, still silent, 2026-12-23
+
+Listened to on r262 with the pin held and `late_slimrx=1`: a 440 Hz tone, balanced, three
+rising volumes, 40 s. **Nothing audible at all**, with ports at `034=00`, `080/081=20`.
+
+r263 = r258 + `0133` (codec MCLK pin through pinctrl, the driver no longer claims the GPIO) +
+`0134` (channels activated from a post widget, playback and capture) + `debug/9026`, `debug/9000`.
+`0133` and `0134` are not in `patches/` or `recipe/` yet. On a fresh boot, with nothing held by hand, the
+pin reads `25 02 05` and playback does not overflow.
+
+What the silence is not, measured on r262:
+
+- **The codec's end state.** All registers read past the cache during playback, against the
+  LineageOS headphone capture: what differs is MBHC, mic bias, TX and gain settings, and
+  `0x30d`/`0x314`, which always read 0 here. The LineageOS dump is its cache, so it can't say
+  whether those two hold a value there.
+- **The start sequence.** Every register write of a headphone start, side by side: same path
+  registers, same order.
+- **The supplies.** S2, S3 and L1 are enabled for the codec.
+
+What is known about the data: one underflow per start, about 10 ms before the DSP port starts,
+none after re-arming the interrupts during playback. That fits data arriving, but does not
+prove it, and says nothing about whether the samples are silence.
+
+**Capture moves nothing, so loopback cannot settle it yet.** SLIM TX6 was fed with nothing, with
+DEC6 on ADC1 (the control) and with RX mixers 1 and 2 (`0x3a8` = 20, 28, 21, 22). All four record exact
+zeros, the control too. The TX port overflows (`095=41`) as soon as the source is not ZERO, on
+r262 and on r263 with late activation: the codec produces samples and the bus does not take them.
+
+`pmbootstrap` 3.11.1 rejects Alpine's index since today ("Key provides specified twice").
+
 ## Parked patches
 
 Moved to `patches/parked/README.md` in the 2026-10-16 cleanup, which also deleted

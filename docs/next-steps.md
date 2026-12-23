@@ -99,11 +99,12 @@ interface device registers.
 Codec registers `0x30d` and `0x314` read zero whatever is written (r262 with `debug/9000`),
 and the overflow does not change: closed.
 
-**Overflow solved on r262, not yet listened to:** the codec's MCLK pin (PM8941 GPIO 15 to
-`func1`, VIN S3, no pull) and activating the channels last, both together. Next: hear it on
-headphones; then the proper fix, a pinctrl state for the pin in the amami DT and the late
-activation without the module switch; test whether `debug/9026` is needed; look at the
-remaining close timeout.
+**Overflow solved, still silent (r263).** The codec's MCLK pin and the late activation are in code
+(`0133`, `0134`). Nothing is audible on headphones, though the codec's registers and start sequence match
+LineageOS. Next: why the capture port overflows while the DSP records zeros, since a working capture gives a
+loopback that shows whether playback data is silence; whether the RX underflow goes on when
+the DSP port is never started (tells arriving data from none); the DSP side (ASM, ADM) of playback.
+Later: whether `debug/9026` is needed, and the close timeout.
 
 After that the loudspeaker widgets (RX7, SPK DRV), so the first data that flows can be
 heard with `tools/mic-level.py`.
