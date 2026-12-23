@@ -4554,6 +4554,27 @@ r262 and on r263 with late activation: the codec produces samples and the bus do
 
 `pmbootstrap` 3.11.1 rejects Alpine's index since today ("Key provides specified twice").
 
+### r264: clean ports do not mean data, and nothing seems to cross the bus, 2026-12-23
+
+r264 = r263 + `debug/9028` + `debug/9029` (`q6afe_dai.slim_start`: 0 starts the DSP port after DAPM, 1 in
+prepare, 2 never).
+
+- **The RX port reads the same with the DSP port never started**: `034=00`, `080/081=20`, one underflow
+  at activation, stream RUNNING. (That stream ends with an I/O error within a second, as nothing
+  consumes it.) So `20` without an overflow, which r262 took as the sign of a working path, only says
+  that the port is active. There is no evidence that any playback data has reached the codec.
+- **The DSP writes our memory.** The capture buffer was filled with `0x5a5a` first; the DSP replaces
+  it, at the right pace, with exact zeros. Buffers and addresses are fine for capture.
+- **The DSP accepts everything.** All APR commands of a playback and a capture were traced with their
+  replies: status 0 for the port configs (0x4000 with channels 0x90 0x91, 0x4001 with 0x85), COPP
+  open, matrix map, formats and run. The one error is EOS/flush-type `0x10bdb`, status 0xa, at the stop.
+- **Capture:** TX port 5 overflows as soon as RX mixer 1 feeds it, and the DSP records zeros, with the
+  DSP port started after the channels, before them, and before them with the codec configuration.
+- The interface registers `0x01`, `0x02`, `0x20`, `0x21`, port config and channel maps match LineageOS.
+
+Both directions fit one fault: the codec's ports and the DSP's ports are each up, but not joined by a
+running channel, although the bus manager acknowledges every message.
+
 ## Parked patches
 
 Moved to `patches/parked/README.md` in the 2026-10-16 cleanup, which also deleted

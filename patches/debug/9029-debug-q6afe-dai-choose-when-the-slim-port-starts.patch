@@ -1,0 +1,45 @@
+From: MahanHD <117802081+MahanHD@users.noreply.github.com>
+Subject: [PATCH] debug: q6afe-dai: choose when the SLIMbus port starts
+
+On top of debug/9026: slim_start 0 starts the DSP port after DAPM, 1 in
+prepare as mainline does, 2 never.
+
+---
+--- a/sound/soc/qcom/qdsp6/q6afe-dai.c
++++ b/sound/soc/qcom/qdsp6/q6afe-dai.c
+@@ -455,6 +455,10 @@
+ static int cdc_cfg;
+ module_param(cdc_cfg, int, 0644);
+ 
++static int slim_start;
++module_param(slim_start, int, 0644);
++MODULE_PARM_DESC(slim_start, "debug: 0 start the port after DAPM, 1 in prepare, 2 never");
++
+ static int q6slim_prepare(struct snd_pcm_substream *substream,
+ 			  struct snd_soc_dai *dai)
+ {
+@@ -466,6 +470,15 @@
+ 			 q6afe_cdc_slim_cfg(dai_data->port[dai->id], cdc_cfg > 1));
+ 	q6afe_slim_port_prepare(dai_data->port[dai->id],
+ 				&dai_data->port_config[dai->id].slim);
++	if (slim_start == 1) {
++		int rc = q6afe_port_start(dai_data->port[dai->id]);
++
++		dev_info(dai->dev, "AFE port %x started in prepare: %d\n", dai->id, rc);
++		if (rc < 0)
++			return rc;
++		dai_data->is_port_started[dai->id] = true;
++	}
++
+ 	return 0;
+ }
+ 
+@@ -474,7 +487,7 @@
+ 	struct q6afe_dai_data *dai_data = dev_get_drvdata(dai->dev);
+ 	int rc;
+ 
+-	if (mute || dai_data->is_port_started[dai->id])
++	if (mute || dai_data->is_port_started[dai->id] || slim_start == 2)
+ 		return 0;
+ 
+ 	rc = q6afe_port_start(dai_data->port[dai->id]);
