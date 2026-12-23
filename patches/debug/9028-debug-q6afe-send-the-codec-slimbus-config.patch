@@ -1,0 +1,143 @@
+From: MahanHD <117802081+MahanHD@users.noreply.github.com>
+Subject: [PATCH] debug: q6afe: send the DSP the codec's SLIMbus configuration
+
+Downstream sends the ADSP a table of codec registers it may drive (the
+SLIMbus port watermark and enable registers among them), the codec's
+enumeration address with its port offsets, and an init, once at sound card
+init. Mainline sends none of it. With the module parameter
+q6afe_dai.cdc_cfg set this sends them before each SLIMbus stream: 1 for the
+slave config and init, 2 for the register table too. Off by default.
+
+---
+diff -ru a/sound/soc/qcom/qdsp6/q6afe.c b/sound/soc/qcom/qdsp6/q6afe.c
+--- a/sound/soc/qcom/qdsp6/q6afe.c	2026-12-23 02:24:42.319029678 +0400
++++ b/sound/soc/qcom/qdsp6/q6afe.c	2026-12-23 02:24:42.359029706 +0400
+@@ -34,7 +34,10 @@
+ #define AFE_MODULE_AUDIO_DEV_INTERFACE	0x0001020C
+ #define AFE_MODULE_TDM			0x0001028A
+ 
++#define AFE_MODULE_CDC_DEV_CFG		0x00010234
+ #define AFE_PARAM_ID_CDC_SLIMBUS_SLAVE_CFG 0x00010235
++#define AFE_PARAM_ID_CDC_REG_CFG	0x00010236
++#define AFE_PARAM_ID_CDC_REG_CFG_INIT	0x00010237
+ #define AFE_PARAM_ID_USB_AUDIO_DEV_PARAMS    0x000102A5
+ #define AFE_PARAM_ID_USB_AUDIO_DEV_LPCM_FMT 0x000102AA
+ 
+@@ -1116,6 +1119,83 @@
+ 	return ret;
+ }
+ 
++/*
++ * debug 9028: what downstream sends once at sound card init (msm_afe_set_config):
++ * the codec registers the DSP may drive, then the codec's SLIMbus address and
++ * port offsets, then an init. Register table: taiko's audio_reg_cfg.
++ */
++struct afe_param_cdc_slimbus_slave_cfg {
++	u32 minor_version;
++	u32 device_enum_addr_lsw;
++	u32 device_enum_addr_msw;
++	u16 tx_slave_port_offset;
++	u16 rx_slave_port_offset;
++} __packed;
++
++struct afe_param_cdc_reg_cfg {
++	u32 minor_version;
++	u32 reg_logical_addr;
++	u32 reg_field_type;
++	u32 reg_field_bit_mask;
++	u16 reg_bit_width;
++	u16 reg_offset_scale;
++} __packed;
++
++int q6afe_cdc_slim_cfg(struct q6afe_port *port, bool regs)
++{
++	static const struct afe_param_cdc_reg_cfg reg_cfg[] = {
++		{ 1, 0x800 + 0x3e0,  4, 0x01, 8, 0 }, /* MAD audio enable */
++		{ 1, 0x800 + 0x3e4,  7, 0x0f, 8, 0 }, /* MAD audio sleep time */
++		{ 1, 0x800 + 0x3e5, 10, 0x01, 8, 0 }, /* MAD TX audio switch off */
++		{ 1, 0x800 + 0x0af, 13, 0x01, 8, 0 }, /* MAD audio int dest */
++		{ 1, 0x800 + 0x097, 18, 0x01, 8, 0 }, /* MAD audio int mask */
++		{ 1, 0x800 + 0x09b, 23, 0x01, 8, 0 }, /* MAD audio int status */
++		{ 1, 0x800 + 0x09f, 28, 0x01, 8, 0 }, /* MAD audio int clear */
++		{ 1, 0x800 + 0x050, 33, 0x1e, 8, 1 }, /* TX port watermark */
++		{ 1, 0x800 + 0x050, 34, 0x01, 8, 1 }, /* TX port enable */
++		{ 1, 0x800 + 0x040, 35, 0x1e, 8, 1 }, /* RX port watermark */
++		{ 1, 0x800 + 0x040, 36, 0x01, 8, 1 }, /* RX port enable */
++		{ 1, 0x800 + 0x202, 41, 0x04, 8, 0 }, /* AANC FF gain adaptive */
++		{ 1, 0x800 + 0x202, 42, 0x08, 8, 0 }, /* AANC FF gain adaptive en */
++		{ 1, 0x800 + 0x20c, 43, 0xff, 8, 0 }, /* AANC gain control */
++		{ 1, 0x800 + 0x0af, 16, 0x08, 8, 0 }, /* clip int dest */
++		{ 1, 0x800 + 0x097, 21, 0x08, 8, 0 }, /* clip int mask */
++		{ 1, 0x800 + 0x09b, 26, 0x08, 8, 0 }, /* clip int status */
++		{ 1, 0x800 + 0x09f, 31, 0x08, 8, 0 }, /* clip int clear */
++	};
++	/* wcd9320 PGD, slim217,a0.1.0: bytes 00 01 a0 00 17 02 */
++	struct afe_param_cdc_slimbus_slave_cfg slave = {
++		.minor_version = 1,
++		.device_enum_addr_lsw = 0x00a00100,
++		.device_enum_addr_msw = 0x0217,
++		.tx_slave_port_offset = 0,
++		.rx_slave_port_offset = 16,
++	};
++	struct q6afe *afe = port->afe;
++	int i, ret;
++
++	for (i = 0; regs && i < ARRAY_SIZE(reg_cfg); i++) {
++		ret = q6afe_set_param(afe, NULL, (void *)&reg_cfg[i],
++				      AFE_PARAM_ID_CDC_REG_CFG,
++				      AFE_MODULE_CDC_DEV_CFG,
++				      sizeof(reg_cfg[i]), AFE_CLK_TOKEN);
++		if (ret) {
++			dev_err(afe->dev, "cdc reg cfg %d failed: %d\n", i, ret);
++			return ret;
++		}
++	}
++
++	ret = q6afe_set_param(afe, NULL, &slave, AFE_PARAM_ID_CDC_SLIMBUS_SLAVE_CFG,
++			      AFE_MODULE_CDC_DEV_CFG, sizeof(slave), AFE_CLK_TOKEN);
++	if (ret)
++		return ret;
++
++	/* no payload */
++	return q6afe_set_param(afe, NULL, &slave, AFE_PARAM_ID_CDC_REG_CFG_INIT,
++			       AFE_MODULE_CDC_DEV_CFG, 0, AFE_CLK_TOKEN);
++}
++EXPORT_SYMBOL_GPL(q6afe_cdc_slim_cfg);
++
+ static int q6afe_port_set_param(struct q6afe_port *port, void *data,
+ 				int param_id, int module_id, int psize)
+ {
+diff -ru a/sound/soc/qcom/qdsp6/q6afe-dai.c b/sound/soc/qcom/qdsp6/q6afe-dai.c
+--- a/sound/soc/qcom/qdsp6/q6afe-dai.c	2026-12-23 02:24:42.320029679 +0400
++++ b/sound/soc/qcom/qdsp6/q6afe-dai.c	2026-12-23 02:24:42.361029708 +0400
+@@ -451,12 +451,19 @@
+  * DAPM, which runs after the DAIs' prepare; unmute is the first callback after
+  * DAPM that may sleep. So prepare only stops a running port and sets it up.
+  */
++/* debug 9028: 0 = off, 1 = slave config + init, 2 = register table too */
++static int cdc_cfg;
++module_param(cdc_cfg, int, 0644);
++
+ static int q6slim_prepare(struct snd_pcm_substream *substream,
+ 			  struct snd_soc_dai *dai)
+ {
+ 	struct q6afe_dai_data *dai_data = dev_get_drvdata(dai->dev);
+ 
+ 	q6afe_dai_shutdown(substream, dai);
++	if (cdc_cfg)
++		dev_info(dai->dev, "cdc_cfg %d sent: %d\n", cdc_cfg,
++			 q6afe_cdc_slim_cfg(dai_data->port[dai->id], cdc_cfg > 1));
+ 	q6afe_slim_port_prepare(dai_data->port[dai->id],
+ 				&dai_data->port_config[dai->id].slim);
+ 	return 0;
+diff -ru a/sound/soc/qcom/qdsp6/q6afe.h b/sound/soc/qcom/qdsp6/q6afe.h
+--- a/sound/soc/qcom/qdsp6/q6afe.h	2026-12-23 02:24:42.320029679 +0400
++++ b/sound/soc/qcom/qdsp6/q6afe.h	2026-12-23 02:24:42.361029708 +0400
+@@ -247,6 +247,7 @@
+ 
+ struct q6afe_port *q6afe_port_get_from_id(struct device *dev, int id);
+ int q6afe_port_start(struct q6afe_port *port);
++int q6afe_cdc_slim_cfg(struct q6afe_port *port, bool regs);
+ int q6afe_port_stop(struct q6afe_port *port);
+ void q6afe_port_put(struct q6afe_port *port);
+ int q6afe_get_port_id(int index);

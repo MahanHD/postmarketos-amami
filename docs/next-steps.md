@@ -90,10 +90,14 @@ carry the same payloads, and activating the channels last, as downstream does
 (`debug/9027`, r260), changes nothing either. The overflow follows activation by a few ms
 with the whole RX chain running.
 
-Next: send the DSP the codec's SLIMbus slave config
-(`AFE_PARAM_ID_CDC_SLIMBUS_SLAVE_CFG`) before the first stream. Downstream has code for it
-and mainline only defines it; it is the one known difference left on the DSP's side of the
-bus.
+Sending the DSP the codec configuration downstream sends (`debug/9028`, r261) changes
+nothing either: accepted without an error, same overflow.
+
+Next: the bus itself at the moment of activation. Compare what the NGD controller and the
+ADSP's bus manager do around `RECONFIG_NOW` with the capture: the pipe and port setup in
+the NGD (BAM, port numbers), the order of connect, define and activate in time, and the
+idle value of the codec's `080/081` (`00` here before the first activation, `20` in the
+capture, read there only after streams had run).
 
 After that the loudspeaker widgets (RX7, SPK DRV), so the first data that flows can be
 heard with `tools/mic-level.py`.

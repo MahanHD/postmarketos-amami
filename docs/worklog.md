@@ -4436,6 +4436,23 @@ What still differs: before the first activation our `080/081` read `00`, downstr
 idle value in the capture is `20` (first read after streams had already run); and the slave
 config 0x10235 is not sent.
 
+### The DSP's codec configuration: accepted, not the cause, 2026-12-23
+
+At sound card init downstream sends the ADSP three things mainline never does: a table of
+18 codec registers it may drive (`0x10236`; the SLIMbus port watermark and enable
+registers are among them), the codec's enumeration address and port offsets (`0x10235`)
+and an init (`0x10237`). `debug/9028` (r261) sends them before each SLIMbus stream when
+`q6afe_dai.cdc_cfg` is 1 (address and init) or 2 (all of it).
+
+Fresh boot, `cdc_cfg=2`: the DSP acknowledged every command without an error, 58 ms before
+the channels were activated, and the ports overflowed 8 ms after activation as before
+(`034=03`, `080/081=42`). `cdc_cfg=1` was not run: it is a subset. The full set
+together with `late_slimrx=1` was not run either.
+
+So the DSP's codec configuration is out, along with both start orders and the message payloads.
+The overflow needs only the codec's port and an active channel, and at that point the
+bus manager is the one writing the channel definitions and the clock.
+
 ## Parked patches
 
 Moved to `patches/parked/README.md` in the 2026-10-16 cleanup, which also deleted
