@@ -4453,6 +4453,27 @@ So the DSP's codec configuration is out, along with both start orders and the me
 The overflow needs only the codec's port and an active channel, and at that point the
 bus manager is the one writing the channel definitions and the clock.
 
+### The bus around activation: identical to downstream, 2026-12-23
+
+No new kernel; kprobes and regmap reads on r261.
+
+- **The bus manager accepts everything.** `qcom-ngd-ctrl` never looks at the status byte of
+  a generic ACK, where downstream fails the call without bit `0x20`, so a refused channel
+  would have passed unseen. `tools/audio-bus-replies.sh` prints each reply: connect, define,
+  remove and disconnect answer `0x20`, both `RECONFIG_NOW` answer `0x2b`. The capture
+  has the same `0x20` and `0x2b`, for the same payload (`0b 24 20 83 <tid> 90 91`).
+- **The interface device matches** during headphone playback (320 registers), apart from the
+  overflow itself (`034`, `060/061`, `080/081`) and one interrupt mask (`030` fc, ff there).
+- **The codec, read from the hardware.** The regmap cache was bypassed. What differs from
+  the capture's headphone run is headset detection, micbias, interrupt masks, volume,
+  gains and Class-H tuning. Downstream's dump comes from its own cache for most registers.
+- **Two registers read back zero.** `0x30d` (`CDC_CLK_RDAC_CLK_EN_CTL`, written 06) and
+  `0x314` (`CDC_CLK_POWER_CTL`, 03) read `00` from the hardware, idle and playing; the
+  cache holds the written values. For `0x30d` the writes were traced in regmap during
+  playback. Their neighbours `0x30c`, `0x30f` and `0x311` read back as written. Whether these
+  two always read zero is not known: downstream only ever read its cache. **A lead, not a
+  cause.**
+
 ## Parked patches
 
 Moved to `patches/parked/README.md` in the 2026-10-16 cleanup, which also deleted

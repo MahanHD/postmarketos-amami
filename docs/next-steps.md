@@ -93,11 +93,13 @@ with the whole RX chain running.
 Sending the DSP the codec configuration downstream sends (`debug/9028`, r261) changes
 nothing either: accepted without an error, same overflow.
 
-Next: the bus itself at the moment of activation. Compare what the NGD controller and the
-ADSP's bus manager do around `RECONFIG_NOW` with the capture: the pipe and port setup in
-the NGD (BAM, port numbers), the order of connect, define and activate in time, and the
-idle value of the codec's `080/081` (`00` here before the first activation, `20` in the
-capture, read there only after streams had run).
+The bus around activation matches the capture too: same messages, same replies, same
+interface device registers.
+
+Next: codec registers `0x30d` (RDAC clock enable) and `0x314` (clock power control) read
+back zero from the hardware after being written, while their neighbours do not. With a
+debug build that can write registers (`debug/9000`), write other values with the clock
+running and see whether any bit sticks, and whether the overflow changes.
 
 After that the loudspeaker widgets (RX7, SPK DRV), so the first data that flows can be
 heard with `tools/mic-level.py`.

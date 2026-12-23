@@ -256,6 +256,10 @@ first and continued at the end: they open the card the moment it appears. A stat
 after a stop is a latch, not proof of a live overflow (the handler disables the port's
 interrupt on overflow). `sudo sh ~/audio-playback-trace.sh`.
 
+`audio-bus-replies.sh` plays twice on a fresh boot and prints every SLIMbus manager
+message with the status of its reply, which the NGD driver itself ignores (bit `0x20` is
+success). `sudo sh ~/audio-bus-replies.sh`.
+
 `lineage-audio-capture.sh` records how downstream starts a stream, from the laptop over
 adb, with LineageOS 18.1 on the phone. `bootimg IN OUT` adds the debug options to
 LineageOS's `boot.img` (its kernel has dynamic debug but no kprobes); `run [OUTDIR]` is
