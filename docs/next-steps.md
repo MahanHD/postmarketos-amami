@@ -96,10 +96,14 @@ nothing either: accepted without an error, same overflow.
 The bus around activation matches the capture too: same messages, same replies, same
 interface device registers.
 
-Next: codec registers `0x30d` (RDAC clock enable) and `0x314` (clock power control) read
-back zero from the hardware after being written, while their neighbours do not. With a
-debug build that can write registers (`debug/9000`), write other values with the clock
-running and see whether any bit sticks, and whether the overflow changes.
+Codec registers `0x30d` and `0x314` read zero whatever is written (r262 with `debug/9000`),
+and the overflow does not change: closed.
+
+**Overflow solved on r262, not yet listened to:** the codec's MCLK pin (PM8941 GPIO 15 to
+`func1`, VIN S3, no pull) and activating the channels last, both together. Next: hear it on
+headphones; then the proper fix, a pinctrl state for the pin in the amami DT and the late
+activation without the module switch; test whether `debug/9026` is needed; look at the
+remaining close timeout.
 
 After that the loudspeaker widgets (RX7, SPK DRV), so the first data that flows can be
 heard with `tools/mic-level.py`.

@@ -2674,6 +2674,8 @@ So the work splits into three milestones, and only the first two are small:
    writes first, not last.
 
 
+   *(Wrong, see "The overflow is gone", 2026-12-23: it is one of two causes.)*
+
    **RETRACTION: the MCLK pin mux is a real defect but it is NOT the cause.**
    The test the section above says was never run has now been run, on r114, and
    it is negative. With `MODE_CTL/VIN/PULL` held at downstream's exact values
@@ -4473,6 +4475,53 @@ No new kernel; kprobes and regmap reads on r261.
   playback. Their neighbours `0x30c`, `0x30f` and `0x311` read back as written. Whether these
   two always read zero is not known: downstream only ever read its cache. **A lead, not a
   cause.**
+
+### Registers 0x30d and 0x314: no value sticks, not the cause, 2026-12-23
+
+r262 is r261 plus `debug/9000` (register writes through regmap debugfs). Read back from the
+hardware, idle before the first stream and again while playing:
+
+| Register | Written | Read back |
+|---|---|---|
+| `0x30e` (ANC clock enable, the control) | 01, 03, 00 | 01, 03, 00 |
+| `0x314` (`CDC_CLK_POWER_CTL`) | 00, 01, 03, ff | 00 every time |
+| `0x30d` (`CDC_CLK_RDAC_CLK_EN_CTL`) | 01, 06, ff | 00 every time |
+
+A new stream with `0x314` written ff first: `034=03`, `080/081=42`, as before. Both
+registers read zero with and without a stream, whatever is written, which fits write-only
+registers; whether the writes take effect inside cannot be seen from here. Nothing found
+that changes the overflow, so the lead is closed.
+
+### The overflow is gone: the MCLK pin and the activation order together, 2026-12-23
+
+Two faults hid each other, so every test that fixed one of them looked negative.
+
+- **PM8941 GPIO 15 never carried the codec's MCLK.** It read `00 00 04` (GPIO, driven low,
+  pull-down) where downstream has `15 02 05` (func1, VIN 2, no pull). This was dismissed on r114
+  with the pin held right, and again with the RC oscillator. Both tests ran while the
+  channel definition was malformed (`0123` came later) and with the channels activated
+  before the RX chain, so they proved nothing. **The retraction and "the whole MCLK line
+  of reasoning is closed" above are wrong.**
+- **The channels were activated before the RX chain was up** (`debug/9027`, `late_slimrx`).
+
+r262 (`debug/9026`, `9027`, `9028`, `9000`), one fresh boot per row, two playbacks each, the pin held by
+writing `ce40`-`ce42` from before the codec's first init:
+
+| MCLK pin | Late activation | DSP codec config | `034` | `080/081` |
+|---|---|---|---|---|
+| no | yes (r260) | no | 03 | 42 |
+| no | no (r261) | yes | 03 | 42 |
+| yes | no | no | 03 | 42 |
+| yes | yes | yes | **00** | **20** |
+| yes | yes | no | **00** | **20** |
+
+`00` and `20` are the values in the LineageOS capture. The DSP configuration is not needed.
+`debug/9026` (DSP port started after DAPM) was in every row, so whether it is needed is not
+tested. "Slim close wait timeout" still appears at some stops. **Not listened to yet: this is
+the port state, not proof of sound.**
+
+What prompted the retest: Jonathan Marek's 2019 Nexus 5 work, a WCD9320 driver on
+mainline (`github.com/flto/linux`, `0af04bc3a5ab`, "WIP/HACKS"), which muxes the same pin to `func1`.
 
 ## Parked patches
 
