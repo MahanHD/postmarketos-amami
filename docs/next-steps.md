@@ -102,10 +102,12 @@ and the overflow does not change: closed.
 **Overflow solved, still silent (r263).** The codec's MCLK pin and the late activation are in code
 (`0133`, `0134`). Nothing is audible on headphones, though the codec's registers and start sequence match
 LineageOS. r264 showed that the codec's RX ports look the same when the DSP port never starts, so clean ports
-are no proof of data, and that capture gives zeros written by the DSP itself. Next: why the channels
-do not join the codec's ports to the DSP's. Compare the bus controller and its BAM with downstream
-(`qcom,apps-ch-pipes`, `qcom,ea-pc`, what our BAM driver does to pipes the DSP owns), and capture through
-port 6, channel 134, as LineageOS does. `slim_start` (`debug/9029`) switches the DSP port start.
+are no proof of data, and that capture gives zeros written by the DSP itself. r265 and r266 cleared
+the bus controller, its BAM, its sleep, the channel messages and the port number (port 6 fails like port 5).
+A codec TX port that overflows is not being drained, whatever the DSP does. Next: what differs in the DSP
+and codec before the first stream. Compare the DSP firmware version and what downstream sends or votes for
+at boot (clocks, bandwidth, OCMEM), and the codec's SLIMbus setup at probe. Switches: `slim_start`
+(`debug/9029`), `slim_tx_ch` (`debug/9030`).
 Later: whether `debug/9026` is needed, and the close timeout.
 
 After that the loudspeaker widgets (RX7, SPK DRV), so the first data that flows can be

@@ -1,0 +1,35 @@
+From: MahanHD <117802081+MahanHD@users.noreply.github.com>
+Subject: [PATCH] debug: ASoC: wcd9320: add SLIM TX7
+
+Port 6, channel 134, the one LineageOS records the microphone through.
+
+---
+--- a/sound/soc/codecs/wcd9320.c
++++ b/sound/soc/codecs/wcd9320.c
+@@ -1958,12 +1958,18 @@
+ 	SOC_DAPM_ENUM_EXT("SLIM TX6 Mux", slim_tx_mux_enum,
+ 			  slim_tx_mux_get, slim_tx_mux_put);
+ 
++static const struct snd_kcontrol_new slim_tx7_mux =
++	SOC_DAPM_ENUM_EXT("SLIM TX7 Mux", slim_tx_mux_enum,
++			  slim_tx_mux_get, slim_tx_mux_put);
++
+ static const struct snd_soc_dapm_route wcd9320_audio_map[] = {
+ 	/* Capture, for the SLIMbus TX port bisection */
+ 	{"SLIM TX1 MUX", "AIF1_CAP", "TX SRC"},
+ 	{"AIF1 CAP", NULL, "SLIM TX1 MUX"},
+ 	{"SLIM TX6 MUX", "AIF1_CAP", "TX SRC"},
+ 	{"AIF1 CAP", NULL, "SLIM TX6 MUX"},
++	{"SLIM TX7 MUX", "AIF1_CAP", "TX SRC"},
++	{"AIF1 CAP", NULL, "SLIM TX7 MUX"},
+ 
+ 	/* Headset (RX MIX1 and RX MIX2) */
+ 	{"HEADPHONE", NULL, "HPHL"},
+@@ -2467,6 +2473,7 @@
+ 	SND_SOC_DAPM_INPUT("TX SRC"),
+ 	SND_SOC_DAPM_MUX("SLIM TX1 MUX", SND_SOC_NOPM, 0, 0, &slim_tx1_mux),
+ 	SND_SOC_DAPM_MUX("SLIM TX6 MUX", SND_SOC_NOPM, 5, 0, &slim_tx6_mux),
++	SND_SOC_DAPM_MUX("SLIM TX7 MUX", SND_SOC_NOPM, 6, 0, &slim_tx7_mux),
+ 	SND_SOC_DAPM_AIF_OUT_E("AIF1 CAP", "AIF1 Capture", 0, SND_SOC_NOPM,
+ 			       AIF1_CAP, 0, wcd9320_codec_enable_slimtx,
+ 			       SND_SOC_DAPM_POST_PMU | SND_SOC_DAPM_POST_PMD),

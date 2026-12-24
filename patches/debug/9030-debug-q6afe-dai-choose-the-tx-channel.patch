@@ -1,0 +1,31 @@
+From: MahanHD <117802081+MahanHD@users.noreply.github.com>
+Subject: [PATCH] debug: q6afe-dai: choose the bus channel the TX port listens to
+
+On top of debug/9029: slim_tx_ch=144 makes the DSP record its own playback
+channel, which tests the DSP's side of the bus without the codec.
+
+---
+--- a/sound/soc/qcom/qdsp6/q6afe-dai.c
++++ b/sound/soc/qcom/qdsp6/q6afe-dai.c
+@@ -455,6 +455,10 @@
+ static int cdc_cfg;
+ module_param(cdc_cfg, int, 0644);
+ 
++static int slim_tx_ch;
++module_param(slim_tx_ch, int, 0644);
++MODULE_PARM_DESC(slim_tx_ch, "debug: the DSP's TX port listens to this bus channel instead of the codec's, 0 off");
++
+ static int slim_start;
+ module_param(slim_start, int, 0644);
+ MODULE_PARM_DESC(slim_start, "debug: 0 start the port after DAPM, 1 in prepare, 2 never");
+@@ -468,6 +472,10 @@
+ 	if (cdc_cfg)
+ 		dev_info(dai->dev, "cdc_cfg %d sent: %d\n", cdc_cfg,
+ 			 q6afe_cdc_slim_cfg(dai_data->port[dai->id], cdc_cfg > 1));
++	if ((dai->id & 1) && slim_tx_ch) {
++		dai_data->port_config[dai->id].slim.ch_mapping[0] = slim_tx_ch;
++		dev_info(dai->dev, "AFE port %x listens to channel %d\n", dai->id, slim_tx_ch);
++	}
+ 	q6afe_slim_port_prepare(dai_data->port[dai->id],
+ 				&dai_data->port_config[dai->id].slim);
+ 	if (slim_start == 1) {

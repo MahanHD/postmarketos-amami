@@ -4575,6 +4575,24 @@ prepare, 2 never).
 Both directions fit one fault: the codec's ports and the DSP's ports are each up, but not joined by a
 running channel, although the bus manager acknowledges every message.
 
+### r265 and r266: the bus controller is not the fault, 2026-12-23
+
+r265 = r264 + `debug/9030` (`q6afe_dai.slim_tx_ch`, the channel the DSP's TX port listens to). r266 = r265 +
+`debug/9031` (SLIM TX7: port 6, channel 134, the one LineageOS records through).
+
+- **BAM.** Ours takes pipes 3 and 4 only, never resets the BAM, and both move under register traffic
+  (read through `/dev/mem`). All other pipes read zero, playing or not. That proves nothing about the
+  DSP's pipes: they may simply be unreadable from our side.
+- **Sleep.** The controller suspends 100 ms after the last message, also during playback, as downstream
+  does. Held awake (`power/control` on) the capture is still zeros.
+- **Messages.** The capture's connect, define (`0b 24 20 83 <tid> 85`) and reconfigure have the format of
+  the playback's, which match LineageOS, and get the same `0x20` and `0x2b`.
+- **Port 6, channel 134** behaves like port 5: zeros, `096=41` with an overflow where LineageOS reads `21`.
+- **DSP recording its own playback channel**, to test the DSP's side without the codec: it refuses to start
+  on 144 (3 of 3, error 1) and on 145 (1 of 2). The codec's channel and 150, which nobody uses, were never
+  refused, and 150 records zeros as well. So an accepted port says nothing about the channel, and the
+  refusals suggest, without proving, that the DSP holds 144 and 145 as its own outputs.
+
 ## Parked patches
 
 Moved to `patches/parked/README.md` in the 2026-10-16 cleanup, which also deleted
